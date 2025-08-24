@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+passlib[bcrypt]
+PyJWT
+pydantic
+PyPDF2
+scikit-learn
+numpy
+scipy
+reportlab
+python-dotenv

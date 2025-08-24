@@ -1,0 +1,118 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Drug Info Chatbot</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; }
+    .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; gap: 12px; }
+    .row > * { flex: 1; }
+    .hidden { display: none; }
+    .chat { border: 1px solid #ccc; padding: 12px; height: 400px; overflow-y: auto; }
+    .msg { margin: 8px 0; }
+    .msg.user { text-align: right; }
+    .cit { color: #555; font-size: 12px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Drug Information Chatbot</h1>
+
+  <div id="auth" class="card">
+    <h2>Login or Signup</h2>
+    <div class="row">
+      <div>
+        <h3>Signup</h3>
+        <input id="su_email" placeholder="Email" />
+        <input id="su_username" placeholder="Username" />
+        <input id="su_password" type="password" placeholder="Password (min 8 chars)" />
+        <button onclick="signup()">Signup</button>
+      </div>
+      <div>
+        <h3>Login</h3>
+        <input id="li_username" placeholder="Username" />
+        <input id="li_password" type="password" placeholder="Password" />
+        <button onclick="login()">Login</button>
+      </div>
+    </div>
+    <div id="auth_msg"></div>
+  </div>
+
+  <div id="chat" class="card hidden">
+    <h2>Chatbot</h2>
+    <div>
+      <input id="disease" placeholder="Enter disease or condition" />
+      <button onclick="startChat()">Start</button>
+    </div>
+    <div class="chat" id="chatlog"></div>
+    <div>
+      <input id="message" placeholder="Type your message" onkeydown="if(event.key==='Enter'){send()}" />
+      <button onclick="send()">Send</button>
+    </div>
+  </div>
+</div>
+<script>
+let token = null;
+let session_id = null;
+
+function setAuthState(ok){
+  document.getElementById('auth').classList.toggle('hidden', ok);
+  document.getElementById('chat').classList.toggle('hidden', !ok);
+}
+
+async function signup(){
+  const body = {
+    email: document.getElementById('su_email').value,
+    username: document.getElementById('su_username').value,
+    password: document.getElementById('su_password').value,
+  };
+  const res = await fetch('/api/signup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const data = await res.json();
+  if(res.ok){ token = data.access_token; setAuthState(true);} else { document.getElementById('auth_msg').innerText = data.detail || 'Signup failed'; }
+}
+
+async function login(){
+  const form = new URLSearchParams();
+  form.append('username', document.getElementById('li_username').value);
+  form.append('password', document.getElementById('li_password').value);
+  const res = await fetch('/api/login', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: form});
+  const data = await res.json();
+  if(res.ok){ token = data.access_token; setAuthState(true);} else { document.getElementById('auth_msg').innerText = data.detail || 'Login failed'; }
+}
+
+function appendMsg(role, text, citations){
+  const log = document.getElementById('chatlog');
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.innerText = text;
+  log.appendChild(div);
+  if(citations && citations.length){
+    const c = document.createElement('div'); c.className = 'cit';
+    c.innerText = 'Citations: ' + citations.map(x=>x.doc_title + ' [Page ' + x.page + ']').join(', ');
+    log.appendChild(c);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+async function startChat(){
+  const disease = document.getElementById('disease').value;
+  const res = await fetch('/api/chat/start', {method:'POST', headers:{'Content-Type':'application/json', 'Authorization':'Bearer ' + token}, body: JSON.stringify({disease})});
+  const data = await res.json();
+  if(res.ok){ session_id = data.session_id; appendMsg('assistant', data.prompt); }
+}
+
+async function send(){
+  if(!session_id){ appendMsg('assistant', 'Please start a chat by entering a disease.'); return; }
+  const message = document.getElementById('message').value;
+  appendMsg('user', message);
+  document.getElementById('message').value = '';
+  const res = await fetch('/api/chat/message?session_id=' + session_id, {method:'POST', headers:{'Content-Type':'application/json', 'Authorization':'Bearer ' + token}, body: JSON.stringify({message})});
+  const data = await res.json();
+  if(res.ok){ appendMsg('assistant', data.reply, data.citations);} else { appendMsg('assistant', data.detail || 'Error'); }
+}
+</script>
+</body>
+</html>
